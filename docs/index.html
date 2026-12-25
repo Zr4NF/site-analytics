@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Site Analytics</title><link rel="stylesheet" href="./style.css"></head>
+<body><main><nav><div class="mark"><span class="dot"></span> SITE ANALYTICS</div><a href="./admin.html">管理后台</a></nav>
+<section class="hero"><span class="badge" id="mode">连接中</span><h1>访问统计测试站</h1><p>一个透明的、尊重隐私的网站访问统计演示。</p></section>
+<section class="panel"><h2>是否参与访问统计？</h2><p>同意后，本页面会向统计服务发送一次访问事件。服务端仅按日保存浏览量、会话次数及脱敏 IP 网段（IPv4 /16 或 IPv6 /32），记录最长保留 30 天。我们不保存完整 IP、浏览历史、设备指纹或持久身份标识。</p><p class="muted">拒绝不会影响页面使用。可随时撤回对后续访问的统计同意。</p><div class="actions"><button id="agree">同意参与统计</button><button class="secondary" id="decline">不参与 / 撤回</button></div><p class="status" role="status" id="status"></p></section>
+<footer>PV 代表参与统计后的页面浏览次数；会话数仅为独立访客的粗略估计。</footer></main>
+<script src="./config.js"></script><script>
+const api=(window.SITE_ANALYTICS.API_BASE||"").replace(/\/$/,"");
+const status=document.querySelector("#status"),agree=document.querySelector("#agree"),mode=document.querySelector("#mode");
+function get(k){try{return sessionStorage.getItem(k)}catch{return null}}function set(k,v){try{sessionStorage.setItem(k,v)}catch{}}
+let sent=false, busy=false;
+async function record(){
+  if(!api||sent||busy)return;busy=true;agree.disabled=true;
+  try{
+    const r=await fetch(api+"/event",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({consent:true,sessionStart:get("sa_seen")!=="yes"}),credentials:"omit",cache:"no-store"});
+    if(!r.ok)throw Error("request");sent=true;set("sa_seen","yes");status.textContent="已计入一条聚合访问统计。";
+  }catch{status.textContent="统计服务暂时不可用，未确认记录成功。";agree.disabled=false;}
+  finally{busy=false}
+}
+if(!api){mode.textContent="未部署统计服务";agree.disabled=true;status.textContent="当前不发送或保存访问数据。";}
+else{mode.textContent="访问统计已配置";if(get("sa_consent")==="yes")record();}
+agree.onclick=()=>{set("sa_consent","yes");record()};
+document.querySelector("#decline").onclick=()=>{set("sa_consent","no");if(!sent)status.textContent="不会发送访问统计。";else status.textContent="已撤回对后续访问的统计同意。";if(api&&!sent)agree.disabled=false;};
+</script></body></html>

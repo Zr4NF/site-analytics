@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS daily_stats (
+  day TEXT PRIMARY KEY,
+  pv INTEGER NOT NULL DEFAULT 0 CHECK(pv >= 0),
+  sessions INTEGER NOT NULL DEFAULT 0 CHECK(sessions >= 0)
+);
+CREATE TABLE IF NOT EXISTS daily_network (
+  day TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  pv INTEGER NOT NULL DEFAULT 0 CHECK(pv >= 0),
+  PRIMARY KEY (day, prefix)
+);

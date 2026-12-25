@@ -1,0 +1,14 @@
+name = "site-analytics"
+main = "index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://zr4nf.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "site-analytics"
+database_id = "REPLACE_WITH_YOUR_D1_ID"
+
+[triggers]
+crons = ["0 3 * * *"]
