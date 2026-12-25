@@ -1,13 +1,43 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Site Analytics</title><link rel="stylesheet" href="./style.css"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Site Analytics</title><link rel="stylesheet" href="./style.css"><style>[hidden]{display:none!important}</style></head>
 <body><main>
-<nav><div class="mark"><span class="dot"></span> SITE ANALYTICS</div><a href="./admin.html">管理后台</a></nav>
-<section class="hero"><h1>访问统计测试站</h1></section>
-<footer>此页面自动进行匿名聚合访问统计，不保存 IP 或个人身份标识。<p class="status" role="status" id="status"></p></footer>
+<nav><div class="mark"><span class="dot"></span> SITE ANALYTICS</div><a id="nav-link" href="?admin=1">管理</a></nav>
+<div id="visitor-view"><section class="hero"><h1>访问统计测试站</h1></section><footer>自动匿名记录页面浏览量与会话次数，不保存 IP 或身份标识。<p class="status" role="status" id="visitor-status"></p></footer></div>
+<div id="admin-view" hidden><header><span class="badge" id="mode">等待连接</span><h1>访问概览</h1><p>按日汇总匿名页面浏览量与估算会话数。</p></header>
+<section class="panel" id="login"><h2>连接统计服务</h2><form class="actions" id="form"><input id="token" type="password" placeholder="输入管理令牌" autocomplete="off" aria-label="管理令牌"><button id="connect">加载真实数据</button></form><p class="status" role="status" id="status"></p></section>
+<div class="metrics"><div class="metric"><small>30 天 PV</small><div class="value" id="pv">—</div></div><div class="metric"><small>会话数（估计）</small><div class="value" id="uv">—</div></div><div class="metric"><small>有效记录日期</small><div class="value" id="days">—</div></div></div>
+<section class="panel"><h2>访问趋势</h2><div class="chart" id="chart"></div></section>
+<section class="panel"><div class="actions" style="justify-content:space-between"><h2>每日记录</h2><button class="secondary" id="export" disabled>导出 CSV</button></div><div class="tablewrap"><table><thead><tr><th>日期（UTC）</th><th>PV</th><th>会话数</th></tr></thead><tbody id="daily"></tbody></table></div></section>
+<footer>管理令牌仅用于本次查询，不写入仓库或浏览器持久化存储。每日统计最长保存 30 天。</footer></div>
 </main>
 <script src="./config.js"></script><script>
 const api=(window.SITE_ANALYTICS.API_BASE||"").replace(/\/$/,"");
-const status=document.querySelector("#status");
+const adminMode=new URLSearchParams(location.search).get("admin")==="1";
+if(adminMode){
+document.querySelector("#visitor-view").hidden=true;
+document.querySelector("#admin-view").hidden=false;
+const link=document.querySelector("#nav-link");link.href="./";link.textContent="返回";
+const $=s=>document.querySelector(s), status=$("#status");let data=null,live=false;
+function node(tag,txt,cls){const n=document.createElement(tag);if(txt!==undefined)n.textContent=String(txt);if(cls)n.className=cls;return n}
+function render(d,isLive){
+  data=d;live=isLive;const rows=d.daily||[];
+  $("#mode").textContent=isLive?"真实聚合数据":"等待连接";
+  $("#pv").textContent=rows.reduce((a,x)=>a+Number(x.pv),0);
+  $("#uv").textContent=rows.reduce((a,x)=>a+Number(x.sessions),0);
+  $("#days").textContent=rows.length;
+  for(const k of ["#chart","#daily"])$(k).replaceChildren();
+  const max=Math.max(1,...rows.map(r=>Number(r.pv)));
+  for(const r of rows){let c=node("div",undefined,"row"),track=node("div",undefined,"chart-track"),bar=node("div",undefined,"bar");bar.style.width=(r.pv/max*100)+"%";track.append(bar);c.append(node("small",r.day),track,node("small",r.pv));$("#chart").append(c);let tr=node("tr");tr.append(node("td",r.day),node("td",r.pv),node("td",r.sessions));$("#daily").append(tr);}
+  if(!rows.length)$("#chart").append(node("p","暂无聚合数据","empty"));
+  $("#export").disabled=!isLive||!rows.length;
+}
+if(!api){$("#connect").disabled=true;$("#token").disabled=true;status.textContent="统计后端尚未部署，暂无真实数据。";$("#mode").textContent="未连接统计服务";}
+else{$("#mode").textContent="等待管理令牌"}
+$("#form").onsubmit=async e=>{e.preventDefault();const token=$("#token").value.trim();if(!api||!token)return;$("#connect").disabled=true;status.textContent="正在查询…";try{const r=await fetch(api+"/stats",{headers:{Authorization:"Bearer "+token},credentials:"omit",cache:"no-store"});if(!r.ok)throw Error("request");render(await r.json(),true);status.textContent="已加载真实聚合数据。";}catch{status.textContent="无法加载数据，请检查服务与管理令牌。";}finally{$("#token").value="";$("#connect").disabled=false}};
+$("#export").onclick=()=>{if(!data||!live)return;const csv=["date,pv,sessions",...data.daily.map(r=>[r.day,r.pv,r.sessions].join(","))].join("\n");const a=document.createElement("a");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.href=url;a.download="daily-analytics.csv";a.click();URL.revokeObjectURL(url)};
+
+}else{
+const status=document.querySelector("#visitor-status");
 function get(k){try{return sessionStorage.getItem(k)}catch{return null}}
 function set(k,v){try{sessionStorage.setItem(k,v)}catch{}}
 async function record(){
@@ -20,4 +50,6 @@ async function record(){
   }catch{status.textContent="统计服务暂时不可用。";}
 }
 record();
+
+}
 </script></body></html>
