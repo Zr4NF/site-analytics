@@ -1,5 +1,0 @@
-CREATE TABLE IF NOT EXISTS daily_stats (
-  day TEXT PRIMARY KEY,
-  pv INTEGER NOT NULL DEFAULT 0 CHECK(pv >= 0),
-  sessions INTEGER NOT NULL DEFAULT 0 CHECK(sessions >= 0)
-);

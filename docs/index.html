@@ -1,55 +1,478 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Site Analytics</title><link rel="stylesheet" href="./style.css"><style>[hidden]{display:none!important}</style></head>
-<body><main>
-<nav><div class="mark"><span class="dot"></span> SITE ANALYTICS</div><a id="nav-link" href="?admin=1">管理</a></nav>
-<div id="visitor-view"><section class="hero"><h1>访问统计测试站</h1></section><footer>自动匿名记录页面浏览量与会话次数，不保存 IP 或身份标识。<p class="status" role="status" id="visitor-status"></p></footer></div>
-<div id="admin-view" hidden><header><span class="badge" id="mode">等待连接</span><h1>访问概览</h1><p>按日汇总匿名页面浏览量与估算会话数。</p></header>
-<section class="panel" id="login"><h2>连接统计服务</h2><form class="actions" id="form"><input id="token" type="password" placeholder="输入管理令牌" autocomplete="off" aria-label="管理令牌"><button id="connect">加载真实数据</button></form><p class="status" role="status" id="status"></p></section>
-<div class="metrics"><div class="metric"><small>30 天 PV</small><div class="value" id="pv">—</div></div><div class="metric"><small>会话数（估计）</small><div class="value" id="uv">—</div></div><div class="metric"><small>有效记录日期</small><div class="value" id="days">—</div></div></div>
-<section class="panel"><h2>访问趋势</h2><div class="chart" id="chart"></div></section>
-<section class="panel"><div class="actions" style="justify-content:space-between"><h2>每日记录</h2><button class="secondary" id="export" disabled>导出 CSV</button></div><div class="tablewrap"><table><thead><tr><th>日期（UTC）</th><th>PV</th><th>会话数</th></tr></thead><tbody id="daily"></tbody></table></div></section>
-<footer>管理令牌仅用于本次查询，不写入仓库或浏览器持久化存储。每日统计最长保存 30 天。</footer></div>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>访问概览 · Site Analytics</title>
+<style>
+:root{--ink:#172134;--muted:#66758b;--line:#e1e6ef;--blue:#315bed;--paper:#fff;--ground:#f5f7fb;--tint:#edf2ff;--subtle:#f7f9fc;--good:#0a8968;--bad:#ba4238;color-scheme:light;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft Yahei",sans-serif;color:var(--ink);background:var(--ground);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,dl,dd{margin:0}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);border-radius:9px;padding:8px 14px;background:var(--paper);font-weight:550;white-space:nowrap}
+button:hover:not(:disabled){background:var(--tint);color:var(--blue)}
+button:focus-visible,summary:focus-visible{outline:3px solid #7e99ff;outline-offset:3px}
+button:disabled{opacity:.48;cursor:default}
+[hidden]{display:none!important}
+.wrap{width:min(1136px,92%);margin:auto}
+header{background:var(--paper);border-bottom:1px solid var(--line)}
+header .wrap,.line,.head,.brand,.storage,.tools,.group-title,.foot{display:flex;align-items:center;gap:12px}
+header .wrap,.line,.head,.foot{justify-content:space-between}
+header .wrap{min-height:70px}
+.brand{font-size:19px;font-weight:720;letter-spacing:-.7px;gap:10px}
+.brand i{display:flex;align-items:end;justify-content:center;gap:3px;padding:8px 6px;width:32px;height:32px;background:var(--blue);border-radius:9px}
+.brand b{width:4px;background:#fff;border-radius:3px;height:45%}
+.brand b:nth-child(2){height:100%}.brand b:last-child{height:71%}
+.storage{gap:8px;color:var(--muted);font-size:13px}
+.storage:before{content:"";width:7px;height:7px;border-radius:100%;background:var(--good);box-shadow:0 0 0 4px #17b99019}
+.storage.warn{color:var(--bad)}.storage.warn:before{background:currentColor;box-shadow:none}
+.download{position:relative;width:16px;height:14px;border:solid currentColor;border-width:0 1.7px 1.7px;border-radius:0 0 3px 3px;clip-path:polygon(0 70%,20% 70%,20% 0,80% 0,80% 70%,100% 70%,100% 100%,0 100%)}
+.download:before,.download:after{content:"";position:absolute;left:50%;transform:translateX(-50%);height:9px;width:1.7px;background:currentColor}
+.download:after{height:5px;width:5px;top:2px;background:none;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateX(-50%) rotate(45deg)}
+main{padding:32px 0}
+.head{margin-bottom:21px}.head p,.note,.sub,dt,th,.foot{color:var(--muted)}
+h1{font-size:28px;letter-spacing:-.7px;line-height:1.35;margin-bottom:5px}h2{font-size:17px;letter-spacing:-.3px}h3{font-size:14px}p{overflow-wrap:anywhere}
+.switch{display:flex;gap:3px;background:#e9edf5;border-radius:10px;padding:4px}
+.switch button{background:none;border:1px solid transparent;padding:5px 15px;border-radius:7px;color:var(--muted);font-size:13px}
+.switch button[aria-pressed=true]{background:var(--paper);color:var(--blue);box-shadow:0 1px 4px #15285614}
+.metrics{display:grid;grid-template-columns:1.22fr repeat(3,1fr);gap:15px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:0 2px 4px #1c345003}
+.metric{position:relative;overflow:hidden;padding:20px 22px}
+.label{color:var(--muted);font-weight:520;font-size:14px}
+.big{display:block;font:650 clamp(28px,3.2vw,36px)/1.23 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-1.3px;margin:8px 0 7px}
+.sub,.note,.foot{font-size:12.5px}
+.timer{border:none;color:white;background:linear-gradient(112deg,#284eda,#466dfa 82%);isolation:isolate}
+.timer:after{content:"";position:absolute;z-index:-1;inset:0;opacity:.4;background:repeating-radial-gradient(ellipse 85% 123% at 126% 145%,transparent 0 10px,#d4efff80 10.6px 11.3px,transparent 12px 15px);mask-image:linear-gradient(115deg,transparent 38%,black)}
+.timer .label,.timer .sub{color:#eef3ff}
+.clockdot{display:inline-block;width:7px;height:7px;margin-right:9px;vertical-align:2px;background:#91f3d4;border-radius:50%}
+.timer.paused .clockdot{background:#ffe3a3}
+.chunk{margin-top:20px;overflow:hidden}
+.chunk>.line{padding:19px 23px;border-bottom:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:23px 0}
+.group{padding:0 25px;min-width:0}
+.group+.group{border-left:1px solid var(--line)}
+.group-title{margin-bottom:14px;gap:9px}
+.icon{display:grid;place-items:center;color:var(--blue);background:var(--tint);width:29px;height:29px;border-radius:8px}
+.icon:before{content:"";width:14px;height:10px;border:1.6px solid currentColor;border-radius:3px}
+.screen:before{box-shadow:0 4px 0 -3px var(--blue);margin-top:-2px}
+.web:before{height:13px;width:13px;border-radius:50%;background:linear-gradient(currentColor,currentColor) center/100% 1.4px no-repeat,linear-gradient(currentColor,currentColor) center/1.4px 100% no-repeat}
+.speed:before{width:13px;height:13px;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 72%,currentColor 72% 100%);box-shadow:inset 0 0 0 2px var(--tint)}
+dl{display:grid;gap:11px}dl>div{display:flex;align-items:baseline;gap:12px;justify-content:space-between}
+dt{flex:none;font-size:13px}dd{font-weight:530;text-align:right;overflow-wrap:anywhere;min-width:0}
+details{border-top:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;color:var(--blue);font-size:13px;text-align:center;padding:12px;font-weight:550}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"";display:inline-block;border:solid currentColor;border-width:0 1.5px 1.5px 0;width:6px;height:6px;transform:translateY(-2px) rotate(45deg);margin-left:11px}
+[open] summary:after{transform:translateY(1px) rotate(225deg)}
+[open] summary span{display:none}[open] summary:before{content:"收起详情"}
+details .grid{padding-top:10px}
+table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}th,td{padding:14px 10px;text-align:left}
+th{background:var(--subtle);font-weight:500;padding-block:10px}
+td{border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{padding-left:23px}td:last-child,th:last-child{padding-right:23px;text-align:right}
+tbody tr:last-child td{border:0}
+tbody tr:hover{background:var(--subtle)}
+.tag{background:var(--tint);color:var(--blue);padding:3px 7px;font-size:11px;margin-left:9px;border-radius:5px}
+.scroll{overflow:auto}.pages{border-top:1px solid var(--line);padding:12px 22px;display:flex;align-items:center;justify-content:flex-end;gap:12px}.pages button{padding:5px 12px;font-size:12px}
+.foot{padding:18px 2px;gap:12px}.foot button{border:0;background:transparent;font-size:13px;color:var(--muted);padding:6px 0}.foot button:hover:not(:disabled){background:none;color:var(--bad)}
+#message{color:var(--bad);padding:5px 0 10px}
+@media(max-width:930px){.metric{padding:17px}.group{padding-inline:17px}.grid{padding:17px 0}dd{font-size:13px}.metrics{gap:11px}dt{font-size:12px}}
+@media(max-width:800px){
+.metrics{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr;padding:0}.group{padding:18px 21px}.group+.group{border-left:0;border-top:1px solid var(--line)}
+dl{grid-template-columns:1fr 1fr;column-gap:28px}.head{flex-direction:column;align-items:stretch;gap:15px}.switch{align-self:flex-start}
+.head p{font-size:13px}h1{font-size:24px}.head{margin-bottom:15px}.chunk{margin-top:15px}.chunk>.line{padding:16px 20px}details .grid{padding:0}
+table,tbody{display:block}thead{display:none}tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 15px;padding:14px 20px;border-bottom:1px solid var(--line)}
+tbody tr:last-child{border:0}td,td:first-child,td:last-child{border:0;padding:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+td:first-child{grid-column:1/-1;font-weight:620;margin-bottom:3px}
+td:not(:first-child):before{content:attr(data-label);color:var(--muted);margin-right:7px;font-size:12px}
+td[data-full]{grid-column:1/-1}
+}
+@media(max-width:580px){
+header .wrap{min-height:62px}.brand{font-size:17px}.brand i{width:28px;height:28px;padding:6px;gap:2px}
+.tools{gap:10px}.tools button{font-size:12px;padding:7px 10px}.wrap{width:91%}main{padding-top:23px}
+.storage{font-size:12px}.label{font-size:13px}.big{font-size:26px;margin-block:6px}.metric{padding:15px 14px;border-radius:13px}.note,.sub,.foot{font-size:12px}.head p{font-size:12.5px}
+.switch{align-self:stretch}.switch button{flex:1}.group{padding:17px 18px}dl{grid-template-columns:1fr;gap:9px}.group-title{margin-bottom:12px}dt,dd{font-size:13px}
+.foot{align-items:baseline}h2{font-size:16px}tbody tr{padding:14px 16px;gap:6px 9px}.chunk>.line{padding:15px 18px}.scroll td{font-size:12px}
+}
+@media(max-width:400px){.brand{font-size:15px;gap:6px}.storage{font-size:11px}.download{display:none}.big{font-size:23px}.metric{padding:13px 12px}.sub{font-size:11px}.tools{gap:8px}.tools button{padding:7px 8px}header .wrap{gap:5px}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#e4ebf8;--muted:#a1adc0;--line:#293547;--paper:#161f2d;--ground:#0f1520;--subtle:#1b2535;--blue:#94adff;--tint:#233357;--good:#3fcca1;--bad:#ff928b}.brand i{background:#4265ed}.switch{background:#202a3d}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="brand"><i aria-hidden="true"><b></b><b></b><b></b></i>Site Analytics</div>
+<div class="tools"><span class="storage" id="saveState" role="status">读取中</span><button id="download" disabled><i class="download" aria-hidden="true"></i>导出 CSV</button></div>
+</div></header>
+<main class="wrap">
+<div class="head">
+<div><h1>访问概览</h1><p>自动统计当前浏览器的访问，记录仅保存在本机。</p></div>
+<div class="switch" role="group" aria-label="统计范围">
+<button data-days="1" aria-pressed="false">今天</button>
+<button data-days="7" aria-pressed="true">近 7 天</button>
+<button data-days="30" aria-pressed="false">近 30 天</button>
+</div></div>
+<noscript>请启用 JavaScript 以查看本机访问统计。</noscript>
+<p id="message" role="status" hidden></p>
+<section class="metrics" aria-label="统计摘要">
+<div class="card metric timer" id="timer"><div class="label"><i class="clockdot"></i>本次可见时长</div><strong class="big" id="duration">00:00:00</strong><span class="sub" id="entry">载入中</span></div>
+<div class="card metric"><div class="label">浏览量 · PV</div><strong class="big" id="pv">—</strong><span class="sub" id="today">今天 — 次</span></div>
+<div class="card metric"><div class="label">会话数</div><strong class="big" id="sessions">—</strong><span class="sub">访问间隔满 30 分钟重计</span></div>
+<div class="card metric"><div class="label">平均加载耗时</div><strong class="big" id="avg">—</strong><span class="sub" id="samples">等待加载完成</span></div>
+</section>
+<section class="card chunk" aria-labelledby="currentTitle">
+<div class="line"><h2 id="currentTitle">本次访问</h2><span class="note" id="date"></span></div>
+<div class="grid">
+<div class="group"><div class="group-title"><i class="icon screen" aria-hidden="true"></i><h3>设备与浏览器</h3></div><dl id="device"></dl></div>
+<div class="group"><div class="group-title"><i class="icon web" aria-hidden="true"></i><h3>显示与语言</h3></div><dl id="display"></dl></div>
+<div class="group"><div class="group-title"><i class="icon speed" aria-hidden="true"></i><h3>访问与性能</h3></div><dl id="performance"></dl></div>
+</div>
+<details><summary><span>查看更多详情</span></summary>
+<div class="grid">
+<div class="group"><dl id="preferences"></dl></div>
+<div class="group"><dl id="connection"></dl></div>
+<div class="group"><dl id="timings"></dl></div>
+</div>
+</details>
+</section>
+<section class="card chunk" aria-labelledby="historyTitle">
+<div class="line"><h2 id="historyTitle">访问记录</h2><span class="note" id="count"></span></div>
+<div class="scroll"><table aria-label="当前浏览器的访问记录">
+<thead><tr><th>进入时间</th><th>打开方式</th><th>来源</th><th>系统 / 浏览器</th><th>加载耗时</th><th>可见时长</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<div class="pages" id="pages" hidden><button id="prev">上一页</button><span class="note" id="page"></span><button id="next">下一页</button></div>
+</section>
+<div class="foot"><p>保留近 30 天的本机记录，时间按浏览器时区显示。页面不上传统计数据。</p><button id="clear" disabled>清空本机记录</button></div>
 </main>
-<script src="./config.js"></script><script>
-const api=(window.SITE_ANALYTICS.API_BASE||"").replace(/\/$/,"");
-const adminMode=new URLSearchParams(location.search).get("admin")==="1";
-if(adminMode){
-document.querySelector("#visitor-view").hidden=true;
-document.querySelector("#admin-view").hidden=false;
-const link=document.querySelector("#nav-link");link.href="./";link.textContent="返回";
-const $=s=>document.querySelector(s), status=$("#status");let data=null,live=false;
-function node(tag,txt,cls){const n=document.createElement(tag);if(txt!==undefined)n.textContent=String(txt);if(cls)n.className=cls;return n}
-function render(d,isLive){
-  data=d;live=isLive;const rows=d.daily||[];
-  $("#mode").textContent=isLive?"真实聚合数据":"等待连接";
-  $("#pv").textContent=rows.reduce((a,x)=>a+Number(x.pv),0);
-  $("#uv").textContent=rows.reduce((a,x)=>a+Number(x.sessions),0);
-  $("#days").textContent=rows.length;
-  for(const k of ["#chart","#daily"])$(k).replaceChildren();
-  const max=Math.max(1,...rows.map(r=>Number(r.pv)));
-  for(const r of rows){let c=node("div",undefined,"row"),track=node("div",undefined,"chart-track"),bar=node("div",undefined,"bar");bar.style.width=(r.pv/max*100)+"%";track.append(bar);c.append(node("small",r.day),track,node("small",r.pv));$("#chart").append(c);let tr=node("tr");tr.append(node("td",r.day),node("td",r.pv),node("td",r.sessions));$("#daily").append(tr);}
-  if(!rows.length)$("#chart").append(node("p","暂无聚合数据","empty"));
-  $("#export").disabled=!isLive||!rows.length;
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const pad = x => String(x).padStart(2,'0');
+const ymd = d => [d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-');
+const hms = d => [d.getHours(),d.getMinutes(),d.getSeconds()].map(pad).join(':');
+const dateTime = ms => ymd(new Date(ms))+' '+hms(new Date(ms));
+function clock(ms){
+  const s = Math.floor(ms/1000);
+  return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(pad).join(':');
 }
-if(!api){$("#connect").disabled=true;$("#token").disabled=true;status.textContent="统计后端尚未部署，暂无真实数据。";$("#mode").textContent="未连接统计服务";}
-else{$("#mode").textContent="等待管理令牌"}
-$("#form").onsubmit=async e=>{e.preventDefault();const token=$("#token").value.trim();if(!api||!token)return;$("#connect").disabled=true;status.textContent="正在查询…";try{const r=await fetch(api+"/stats",{headers:{Authorization:"Bearer "+token},credentials:"omit",cache:"no-store"});if(!r.ok)throw Error("request");render(await r.json(),true);status.textContent="已加载真实聚合数据。";}catch{status.textContent="无法加载数据，请检查服务与管理令牌。";}finally{$("#token").value="";$("#connect").disabled=false}};
-$("#export").onclick=()=>{if(!data||!live)return;const csv=["date,pv,sessions",...data.daily.map(r=>[r.day,r.pv,r.sessions].join(","))].join("\n");const a=document.createElement("a");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.href=url;a.download="daily-analytics.csv";a.click();URL.revokeObjectURL(url)};
+function startOfRange(days, now = new Date()){
+  const d = new Date(now);
+  d.setHours(0,0,0,0);
+  d.setDate(d.getDate()-days+1);
+  return d.getTime();
+}
+function msText(value){
+  if(!Number.isFinite(value) || value < 0) return '—';
+  return value < 1000 ? Math.round(value)+' ms' : (value/1000).toFixed(2)+' s';
+}
+function environment(){
+  const ua = navigator.userAgent || '';
+  const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints>1);
+  const os = ipad?'iPadOS':/iPhone|iPod/.test(ua)?'iOS':/Android/.test(ua)?'Android':
+    /CrOS/.test(ua)?'ChromeOS':/Windows/.test(ua)?'Windows':/Macintosh/.test(ua)?'macOS':
+    /Linux/.test(ua)?'Linux':'未知系统';
+  const tablet = ipad || (/Android/.test(ua) && !/Mobile/.test(ua));
+  const kind = tablet?'平板':/Mobile|iPhone|iPod/.test(ua)?'手机':'电脑或其他';
+  const candidates = [
+    ['微信',/MicroMessenger\/(\d+)/],['QQ 浏览器',/MQQBrowser\/(\d+)/],
+    ['Edge',/Edg(?:iOS|A)?\/(\d+)/],['Opera',/OP(?:R|iOS)\/(\d+)/],
+    ['Samsung Internet',/SamsungBrowser\/(\d+)/],['Firefox',/(?:Firefox|FxiOS)\/(\d+)/],
+    ['Chrome',/(?:Chrome|CriOS)\/(\d+)/],['Safari',/Version\/(\d+).*Safari/]
+  ];
+  let browser = '未知浏览器';
+  for(const [name,rx] of candidates){
+    const match = ua.match(rx);
+    if(match){browser = name+' '+match[1];break;}
+  }
+  return {os,kind,browser};
+}
+function source(){
+  if(!document.referrer) return '直接或未知';
+  try {return new URL(document.referrer).origin===location.origin?'站内链接':'外部链接'}
+  catch{return '未知'}
+}
+function sessionCount(list){
+  let previous = -Infinity, groups = 0;
+  for(const r of list){
+    if(r.at-previous>=1800000) groups++;
+    previous = r.at;
+  }
+  return groups;
+}
+const nav = performance.getEntriesByType?.('navigation')?.[0];
+const methods = {navigate:'普通打开',reload:'刷新',back_forward:'前进 / 后退',prerender:'预渲染'};
+const env = environment();
+const current = {
+  at:Math.floor(performance.timeOrigin || Date.now()), method:methods[nav?.type]||'普通打开',
+  source:source(), ...env, load:null, ttfb:null, visible:0
+};
+let visibleStart = document.hidden ? null : performance.now();
+let elapsed = 0;
+function updateClock(){
+  current.visible = Math.floor(elapsed + (visibleStart===null?0:performance.now()-visibleStart));
+  const value = clock(current.visible);
+  $('duration').textContent = value;
+  const cell = $('activeTime');
+  if(cell) cell.textContent = value;
+}
+function showFields(id, pairs){
+  const list = document.createDocumentFragment();
+  for(const [key,value] of pairs){
+    const row = document.createElement('div');
+    const term = document.createElement('dt'), desc = document.createElement('dd');
+    term.textContent = key;
+    desc.textContent = value == null || value==='' ? '浏览器未提供' : value;
+    row.append(term,desc); list.append(row);
+  }
+  $(id).replaceChildren(list);
+}
+const media = query => window.matchMedia?.(query)?.matches;
+const pref = name => media('('+name+')');
+const size = (w,h) => w+' × '+h;
+function showCurrent(){
+  $('entry').textContent = hms(new Date(current.at))+' 进入页面';
+  $('date').textContent = ymd(new Date(current.at));
+  showFields('device',[
+    ['设备类型',current.kind],['操作系统',current.os],['浏览器',current.browser],
+    ['主要输入',pref('pointer: coarse')?'触控等粗略指针':pref('pointer: fine')?'鼠标等精细指针':'未检测到指针'],
+    ['触控支持',navigator.maxTouchPoints==null?null:navigator.maxTouchPoints>0?'支持':'未检测到']
+  ]);
+  showFields('display',[
+    ['屏幕尺寸',size(screen.width,screen.height)],['页面视口',size(innerWidth,innerHeight)],
+    ['像素比',devicePixelRatio?Number(devicePixelRatio.toFixed(2))+'×':null],
+    ['首选语言',navigator.language],['时区',Intl.DateTimeFormat().resolvedOptions().timeZone]
+  ]);
+  showFields('performance',[
+    ['打开方式',current.method],['来源类型',current.source],
+    ['网络状态',navigator.onLine?'浏览器在线':'浏览器离线'],
+    ['首字节时间',msText(current.ttfb)],['页面加载',msText(current.load)]
+  ]);
+  showFields('preferences',[
+    ['配色偏好',pref('prefers-color-scheme: dark')?'深色':'浅色'],
+    ['减少动态效果',pref('prefers-reduced-motion: reduce')?'已开启':'无偏好'],
+    ['窗口方向',innerWidth>innerHeight?'横向':'纵向'],
+    ['页面状态',document.hidden?'后台':'可见']
+  ]);
+  const net = navigator.connection;
+  showFields('connection',[
+    ['页面协议',location.protocol.slice(0,-1).toUpperCase()],
+    ['传输协议',nav?.nextHopProtocol || null],['网络等级估算',net?.effectiveType?.toUpperCase()],
+    ['节省流量',typeof net?.saveData==='boolean'?(net.saveData?'已开启':'未开启'):null]
+  ]);
+  const fcp = performance.getEntriesByName?.('first-contentful-paint')?.[0]?.startTime;
+  showFields('timings',[
+    ['文档响应耗时',nav && nav.responseEnd>0 && nav.responseStart>0?msText(nav.responseEnd-nav.responseStart):'—'],
+    ['首次内容绘制',msText(fcp)],['DOM 就绪',msText(nav?.domContentLoadedEventEnd || null)],
+    ['文档解码大小',nav?.decodedBodySize?(nav.decodedBodySize/1024).toFixed(1)+' KB':'—']
+  ]);
+}
+function measure(){
+  const n = performance.getEntriesByType?.('navigation')?.[0] || nav;
+  current.load = n?.loadEventEnd > 0 ? Math.round(n.loadEventEnd) : null;
+  current.ttfb = n?.responseStart > 0 ? Math.round(n.responseStart) : null;
+  showCurrent();
+}
+let range = 7, page = 0, records = [current], filtered = [];
+const limit = 8;
+const tableHeaders = ['进入时间','打开方式','来源','系统 / 浏览器','加载耗时','可见时长'];
+function render(){
+  const today = startOfRange(1), cutoff = startOfRange(range);
+  const ascending = records.filter(r=>r.at>=cutoff).sort((a,b)=>a.at-b.at);
+  const loads = ascending.map(v=>v.load).filter(Number.isFinite);
+  $('pv').textContent = ascending.length.toLocaleString();
+  $('sessions').textContent = sessionCount(ascending).toLocaleString();
+  $('today').textContent = '今天 '+ascending.filter(r=>r.at>=today).length+' 次';
+  $('avg').textContent = loads.length?msText(loads.reduce((a,b)=>a+b,0)/loads.length):'—';
+  $('samples').textContent = loads.length?'基于 '+loads.length+' 次加载':'暂无有效耗时';
+  filtered = ascending.reverse();
+  $('download').disabled = !filtered.length;
+  $('count').textContent = '共 '+filtered.length+' 条';
+  const pages = Math.max(1,Math.ceil(filtered.length/limit));
+  page = Math.min(page,pages-1);
+  $('page').textContent = (page+1)+' / '+pages;
+  $('prev').disabled = !page;
+  $('next').disabled = page>=pages-1;
+  $('pages').hidden = pages===1;
+  const rows = document.createDocumentFragment();
+  for(const r of filtered.slice(page*limit,(page+1)*limit)){
+    const tr = document.createElement('tr');
+    const fields = [dateTime(r.at),r.method,r.source,r.os+' / '+r.browser,msText(r.load),clock(r.visible)];
+    fields.forEach((value,i)=>{
+      const td = document.createElement('td');
+      td.dataset.label = tableHeaders[i];
+      td.textContent = value;
+      if(i===3) td.dataset.full = '';
+      if(r===current && i===0){
+        const badge = document.createElement('span');
+        badge.className = 'tag'; badge.textContent = '本次'; td.append(badge);
+      }
+      if(r===current && i===5) td.id = 'activeTime';
+      tr.append(td);
+    });
+    rows.append(tr);
+  }
+  if(!filtered.length){
+    const tr = document.createElement('tr'), td = document.createElement('td');
+    td.colSpan = 6; td.textContent = '所选时间内暂无访问记录'; tr.append(td); rows.append(tr);
+  }
+  $('rows').replaceChildren(rows);
+}
 
-}else{
-const status=document.querySelector("#visitor-status");
-function get(k){try{return sessionStorage.getItem(k)}catch{return null}}
-function set(k,v){try{sessionStorage.setItem(k,v)}catch{}}
-async function record(){
-  if(!api){status.textContent="统计服务尚未配置。";return;}
-  const day=new Date().toISOString().slice(0,10);
+// Each document load gets one local row. The numeric key is internal to this database.
+let db, key, channel, erased = false;
+const dbName = 'site-analytics:local:v1';
+function warn(message){
+  $('message').hidden=false;
+  $('message').textContent=message;
+}
+function memoryOnly(){
+  db?.close(); db=null;
+  $('saveState').textContent = '临时模式';
+  $('saveState').classList.add('warn');
+  $('clear').disabled = true;
+  warn('此浏览器无法写入本地数据库，本次新数据可能在关闭页面后丢失。');
+}
+function openStore(){
+  return new Promise((resolve,reject)=>{
+    const request = indexedDB.open(dbName,1);
+    request.onupgradeneeded=()=>{
+      const store = request.result.createObjectStore('visits',{autoIncrement:true,keyPath:'id'});
+      store.createIndex('at','at');
+    };
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=request.onblocked=()=>reject(new Error('Storage unavailable'));
+  });
+}
+function transaction(mode,run){
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('visits',mode);
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>reject(new Error('Transaction failed'));
+    run(tx.objectStore('visits'));
+  });
+}
+const oldRecords = () => IDBKeyRange.upperBound(startOfRange(30),true);
+function removeOld(store){
+  const cursor=store.index('at').openCursor(oldRecords());
+  cursor.onsuccess=()=>{
+    const c=cursor.result;
+    if(c){c.delete(); c.continue()}
+  };
+}
+async function readHistory(){
+  if(!db)return;
+  let all;
+  await transaction('readonly',store=>{all=store.index('at').getAll(IDBKeyRange.lowerBound(startOfRange(30)))});
+  records=all.result.map(r=>r.id===key?current:r);
+  if(!records.includes(current))erased=true;
+  $('clear').disabled=!records.length;
+  render();
+}
+async function saveLatest(){
+  if(!db || key==null || erased)return;
+  updateClock();
+  await transaction('readwrite',store=>{
+    const previous=store.get(key);
+    previous.onsuccess=()=>{
+      // Never recreate a row cleared here or in another tab.
+      if(previous.result) store.put({...current,id:key});
+      else erased=true;
+    };
+  });
+}
+async function start(){
   try{
-    const r=await fetch(api+"/event",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionStart:get("sa_session_day")!==day}),credentials:"omit",cache:"no-store"});
-    if(!r.ok)throw Error("request");
-    set("sa_session_day",day);
-  }catch{status.textContent="统计服务暂时不可用。";}
+    db=await openStore();
+    db.onversionchange=memoryOnly;
+    let insertion;
+    await transaction('readwrite',store=>{
+      removeOld(store);
+      insertion=store.add({...current});
+    });
+    key=insertion.result;
+    await saveLatest();
+    await readHistory();
+    $('saveState').textContent='已存本机';
+    try{
+      channel=new BroadcastChannel(dbName);
+      channel.onmessage=()=>readHistory().catch(memoryOnly);
+      channel.postMessage('changed');
+    }catch{}
+  }catch{memoryOnly()}
 }
-record();
-
+function exportRows(){
+  updateClock();
+  const data=[['进入时间（本地）','打开方式','来源类型','设备','系统','浏览器','首字节时间(ms)','加载耗时(ms)','可见时长(s)']];
+  for(const r of filtered)data.push([dateTime(r.at),r.method,r.source,r.kind,r.os,r.browser,r.ttfb,r.load,Math.floor(r.visible/1000)]);
+  const quote=v=>{
+    let value=String(v??'');
+    if(/^[\s=+@-]/.test(value))value="'"+value;
+    return '"'+value.replaceAll('"','""')+'"';
+  };
+  const csv=data.map(row=>row.map(quote).join(',')).join('\r\n');
+  const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;link.download='visits-'+ymd(new Date())+'-'+range+'d.csv';
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-</script></body></html>
+$('download').onclick=exportRows;
+$('clear').onclick=async()=>{
+  if(!db || !confirm('清空这个浏览器中此页面的全部访问记录？清空后将从下次加载重新计数。'))return;
+  try{
+    await transaction('readwrite',store=>store.clear());
+    erased=true;
+    records=[];page=0;render();
+    $('clear').disabled=true;
+    $('saveState').textContent='记录已清空';
+    channel?.postMessage('changed');
+  }catch{warn('清空失败，本地数据库暂不可用。')}
+};
+$('prev').onclick=()=>{page=Math.max(0,page-1);render()};
+$('next').onclick=()=>{page++;render()};
+const switches=document.querySelectorAll('[data-days]');
+for(const button of switches)button.onclick=()=>{
+  range=Number(button.dataset.days);page=0;
+  for(const option of switches)option.setAttribute('aria-pressed',String(option===button));
+  render();
+};
+function pauseClock(){
+  if(visibleStart!==null){elapsed+=performance.now()-visibleStart;visibleStart=null}
+  updateClock();
+  saveLatest().catch(memoryOnly);
+}
+function resumeClock(){
+  if(!document.hidden && visibleStart===null)visibleStart=performance.now();
+  readHistory().catch(memoryOnly);
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)pauseClock();else resumeClock();
+  $('timer').classList.toggle('paused',document.hidden);
+  showCurrent();
+});
+window.addEventListener('pagehide',pauseClock);
+window.addEventListener('pageshow',e=>{if(e.persisted)resumeClock()});
+window.addEventListener('load',()=>{
+  setTimeout(()=>{
+    measure();render();saveLatest().catch(memoryOnly);
+  },0);
+  setTimeout(showCurrent,1200);
+});
+for(const event of ['online','offline','resize'])window.addEventListener(event,showCurrent);
+navigator.connection?.addEventListener?.('change',showCurrent);
+let lastDay=startOfRange(1);
+setInterval(()=>{
+  if(document.hidden)return;
+  updateClock();
+  const today=startOfRange(1);
+  if(today!==lastDay){
+    lastDay=today;render();
+    if(db)transaction('readwrite',removeOld).then(readHistory).catch(memoryOnly);
+  }
+},1000);
+setInterval(()=>{if(!document.hidden)saveLatest().catch(memoryOnly)},10000);
+measure();updateClock();render();start();
+</script>
+</body>
+</html>
